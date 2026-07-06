@@ -12,6 +12,11 @@
 # testing
 **/coverage
 
+# cypress artifacts
+cypress/videos
+cypress/screenshots
+cypress/downloads
+
 # production
 **/build
 **/dist

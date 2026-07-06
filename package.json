@@ -2,9 +2,16 @@
   "dependencies": {
     "dotenv": "^16.4.5"
   },
+  "scripts": {
+    "cypress:open": "cypress open",
+    "cypress:run": "cypress run --browser chrome",
+    "e2e:seed": "npx ts-node --transpile-only --cwd backend backend/prisma/e2e-reset-seed.ts"
+  },
   "prisma": {
     "schema": "backend/prisma/schema.prisma"
   },
   "devDependencies": {
+    "@testing-library/cypress": "^10.1.3",
+    "cypress": "^15.18.0"
   }
 }

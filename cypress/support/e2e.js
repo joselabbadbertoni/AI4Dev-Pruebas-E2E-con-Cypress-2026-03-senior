@@ -1,0 +1,3 @@
+// Comandos accesibles de Testing Library: findByRole, findByLabelText, findByTestId...
+import '@testing-library/cypress/add-commands';
+import './commands';

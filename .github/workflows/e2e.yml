@@ -1,0 +1,85 @@
+name: E2E Cypress
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  cypress:
+    runs-on: ubuntu-latest
+
+    # Sharding: replica el "--shard 1/N" de Playwright. Con más specs, cada
+    # contenedor ejecuta un subconjunto en paralelo. Ajusta la matriz al crecer
+    # la suite. (La partición real de specs se resuelve en el paso de ejecución.)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1]
+        total: [1]
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: LTIdbUser
+          POSTGRES_PASSWORD: D1ymf8wyQEGthFR1E9xhCq
+          POSTGRES_DB: LTIdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U LTIdbUser -d LTIdb"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Caché del binario de Cypress (equivalente a cachear ~/.cache/ms-playwright).
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: cypress-${{ runner.os }}-
+
+      - name: Install dependencies (root, backend, frontend)
+        run: |
+          npm ci || npm install
+          npm --prefix backend ci || npm --prefix backend install
+          npm --prefix frontend ci || npm --prefix frontend install
+
+      - name: Prepare database (generate + migrate + seed)
+        run: |
+          npm --prefix backend run prisma:generate
+          npx --prefix backend prisma migrate deploy --schema backend/prisma/schema.prisma
+          npx ts-node --transpile-only --cwd backend backend/prisma/e2e-reset-seed.ts
+
+      - name: Start backend and frontend
+        run: |
+          npm --prefix backend run dev &
+          BROWSER=none CI=true npm --prefix frontend start &
+
+      - name: Wait for servers
+        run: npx wait-on http-get://localhost:3010/positions http-get://localhost:3000 --timeout 120000
+
+      - name: Run Cypress
+        run: npx cypress run --browser chrome
+
+      # Diagnóstico de fallos: sube videos y screenshots (equivalente a los
+      # traces de Playwright para depurar CI sin reproducir localmente).
+      - name: Upload artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-artifacts-shard-${{ matrix.shard }}
+          path: |
+            cypress/videos
+            cypress/screenshots
+          if-no-files-found: ignore
